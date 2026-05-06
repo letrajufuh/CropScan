@@ -1,0 +1,35 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.Python
+*.egg-info/
+
+# Virtual environment
+venv/
+env/
+
+# Trained models (too large for GitHub — 1.6 GB)
+results/models/
+
+# Dataset (stored locally in Downloads)
+data/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# macOS
+.DS_Store
+.AppleDouble
+
+# IDE
+.vscode/
+.idea/
+
+# Logs (optional — comment out if you want to keep)
+# results/logs/
+
+# Word / PowerPoint output (regenerate with export scripts)
+*.docx
+*.pptx

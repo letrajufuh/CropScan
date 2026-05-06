@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CropScan — Smart Crop Health Monitor</title>
+  <style>
+    :root {
+      --green:  #2d6a4f;
+      --light:  #d8f3dc;
+      --yellow: #f4a261;
+      --orange: #e76f51;
+      --red:    #c1121f;
+      --gray:   #6b7280;
+      --card:   #ffffff;
+      --bg:     #f0fdf4;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: 'Segoe UI', sans-serif; background: var(--bg); color: #1a1a1a; }
+
+    header {
+      background: var(--green);
+      color: white;
+      padding: 1.2rem 2rem;
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+    }
+    header h1 { font-size: 1.5rem; }
+    header p  { font-size: 0.85rem; opacity: 0.85; }
+
+    main { max-width: 900px; margin: 2rem auto; padding: 0 1rem; }
+
+    /* Upload card */
+    .upload-card {
+      background: var(--card);
+      border-radius: 12px;
+      padding: 2rem;
+      box-shadow: 0 2px 12px rgba(0,0,0,0.08);
+      text-align: center;
+    }
+    .drop-zone {
+      border: 2.5px dashed var(--green);
+      border-radius: 10px;
+      padding: 2.5rem 1rem;
+      cursor: pointer;
+      transition: background 0.2s;
+    }
+    .drop-zone:hover, .drop-zone.drag-over { background: var(--light); }
+    .drop-zone input[type="file"] { display: none; }
+    .drop-zone svg { width: 48px; height: 48px; color: var(--green); margin-bottom: 0.8rem; }
+    .drop-zone p   { color: var(--gray); font-size: 0.95rem; margin-top: 0.4rem; }
+    .drop-zone .hint { font-size: 0.78rem; color: #9ca3af; margin-top: 0.3rem; }
+
+    #preview-img {
+      max-height: 200px;
+      border-radius: 8px;
+      margin: 1rem auto 0;
+      display: none;
+    }
+
+    .btn {
+      display: inline-block;
+      margin-top: 1.2rem;
+      padding: 0.7rem 2rem;
+      background: var(--green);
+      color: white;
+      border: none;
+      border-radius: 8px;
+      font-size: 1rem;
+      cursor: pointer;
+      transition: opacity 0.2s;
+    }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn:hover:not(:disabled) { opacity: 0.85; }
+
+    /* Spinner */
+    #spinner {
+      display: none;
+      margin: 1.5rem auto;
+      width: 40px; height: 40px;
+      border: 4px solid var(--light);
+      border-top-color: var(--green);
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* Result card */
+    #result-card {
+      display: none;
+      background: var(--card);
+      border-radius: 12px;
+      padding: 1.8rem;
+      margin-top: 1.8rem;
+      box-shadow: 0 2px 12px rgba(0,0,0,0.08);
+    }
+    .result-header { display: flex; align-items: flex-start; gap: 1.2rem; flex-wrap: wrap; }
+    .result-thumb  { width: 120px; height: 120px; object-fit: cover; border-radius: 8px; flex-shrink: 0; }
+    .result-main   { flex: 1; }
+    .disease-name  { font-size: 1.4rem; font-weight: 700; margin-bottom: 0.3rem; }
+    .crop-name     { font-size: 0.9rem; color: var(--gray); margin-bottom: 0.6rem; }
+    .confidence-bar { background: #e5e7eb; border-radius: 6px; height: 10px; overflow: hidden; margin-bottom: 0.3rem; }
+    .confidence-fill { height: 100%; background: var(--green); border-radius: 6px; transition: width 0.5s; }
+    .confidence-label { font-size: 0.82rem; color: var(--gray); }
+
+    .severity-badge {
+      display: inline-block;
+      padding: 0.25rem 0.8rem;
+      border-radius: 20px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: white;
+      margin-top: 0.5rem;
+    }
+    .sev-none   { background: #16a34a; }
+    .sev-low    { background: #ca8a04; }
+    .sev-medium { background: var(--orange); }
+    .sev-high   { background: var(--red); }
+    .sev-unknown{ background: var(--gray); }
+
+    .inference-time { font-size: 0.78rem; color: var(--gray); margin-top: 0.4rem; }
+
+    /* Top-5 */
+    .top5 { margin-top: 1.4rem; }
+    .top5 h3 { font-size: 0.95rem; font-weight: 600; margin-bottom: 0.7rem; color: #374151; }
+    .top5-item {
+      display: flex; align-items: center; gap: 0.6rem;
+      margin-bottom: 0.5rem; font-size: 0.85rem;
+    }
+    .top5-label { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .top5-bar   { flex: 2; background: #e5e7eb; border-radius: 4px; height: 8px; overflow: hidden; }
+    .top5-fill  { height: 100%; background: var(--green); border-radius: 4px; }
+    .top5-pct   { width: 44px; text-align: right; color: var(--gray); }
+
+    /* Recommendation */
+    .rec { margin-top: 1.6rem; }
+    .rec h3 { font-size: 1rem; font-weight: 700; margin-bottom: 0.8rem; }
+    .rec-section { margin-bottom: 1rem; }
+    .rec-section h4 { font-size: 0.88rem; font-weight: 600; color: #374151; margin-bottom: 0.4rem; }
+    .rec-section ul { padding-left: 1.2rem; }
+    .rec-section li { font-size: 0.88rem; margin-bottom: 0.25rem; line-height: 1.5; }
+    .urgency-box {
+      background: #fef9c3;
+      border-left: 4px solid #ca8a04;
+      padding: 0.6rem 0.8rem;
+      border-radius: 0 6px 6px 0;
+      font-size: 0.88rem;
+      margin-top: 0.8rem;
+    }
+
+    #error-box {
+      display: none;
+      background: #fee2e2;
+      border-left: 4px solid var(--red);
+      padding: 0.7rem 1rem;
+      border-radius: 0 6px 6px 0;
+      margin-top: 1rem;
+      font-size: 0.9rem;
+      color: #991b1b;
+    }
+
+    footer { text-align: center; padding: 2rem; font-size: 0.8rem; color: var(--gray); }
+  </style>
+</head>
+<body>
+
+<header>
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" style="width:36px;height:36px">
+    <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 15v-4H7l5-8v4h4l-5 8z"/>
+  </svg>
+  <div>
+    <h1>CropScan</h1>
+    <p>Smart Crop Health Monitoring — Deep Learning Powered</p>
+  </div>
+</header>
+
+<main>
+  <div class="upload-card">
+    <div class="drop-zone" id="drop-zone">
+      <label for="file-input" style="cursor:pointer">
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
+          <path stroke-linecap="round" stroke-linejoin="round"
+            d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5"/>
+        </svg>
+        <p><strong>Click to upload</strong> or drag &amp; drop a leaf image</p>
+        <p class="hint">JPG / PNG &nbsp;·&nbsp; Max 10 MB</p>
+      </label>
+      <input type="file" id="file-input" accept="image/jpeg,image/png,image/webp" />
+    </div>
+    <img id="preview-img" alt="Preview" />
+    <button class="btn" id="predict-btn" disabled>Analyse Crop</button>
+    <div id="spinner"></div>
+    <div id="error-box"></div>
+  </div>
+
+  <!-- Result -->
+  <div id="result-card">
+    <div class="result-header">
+      <img id="result-thumb" class="result-thumb" alt="Leaf" />
+      <div class="result-main">
+        <div class="disease-name" id="disease-name"></div>
+        <div class="crop-name"   id="crop-name"></div>
+        <div class="confidence-bar">
+          <div class="confidence-fill" id="conf-bar"></div>
+        </div>
+        <div class="confidence-label" id="conf-label"></div>
+        <span class="severity-badge" id="sev-badge"></span>
+        <div class="inference-time" id="infer-time"></div>
+      </div>
+    </div>
+
+    <!-- Top-5 -->
+    <div class="top5">
+      <h3>Top-5 Predictions</h3>
+      <div id="top5-list"></div>
+    </div>
+
+    <!-- Recommendation -->
+    <div class="rec" id="rec-section">
+      <h3>Treatment Recommendation</h3>
+      <div id="rec-desc" class="rec-section"></div>
+      <div id="rec-organic" class="rec-section"></div>
+      <div id="rec-chemical" class="rec-section"></div>
+      <div id="rec-prevention" class="rec-section"></div>
+      <div id="urgency-box" class="urgency-box"></div>
+    </div>
+  </div>
+</main>
+
+<footer>CropScan — Deep Learning for Sustainable Agriculture</footer>
+
+<script>
+  const dropZone   = document.getElementById("drop-zone");
+  const fileInput  = document.getElementById("file-input");
+  const previewImg = document.getElementById("preview-img");
+  const predictBtn = document.getElementById("predict-btn");
+  const spinner    = document.getElementById("spinner");
+  const errorBox   = document.getElementById("error-box");
+  const resultCard = document.getElementById("result-card");
+
+  let selectedFile = null;
+
+  fileInput.addEventListener("change", e => {
+    if (e.target.files[0]) handleFile(e.target.files[0]);
+  });
+
+  dropZone.addEventListener("dragover", e => {
+    e.preventDefault();
+    dropZone.classList.add("drag-over");
+  });
+  dropZone.addEventListener("dragleave", () => dropZone.classList.remove("drag-over"));
+  dropZone.addEventListener("drop", e => {
+    e.preventDefault();
+    dropZone.classList.remove("drag-over");
+    if (e.dataTransfer.files[0]) handleFile(e.dataTransfer.files[0]);
+  });
+
+  function handleFile(file) {
+    selectedFile = file;
+    const reader = new FileReader();
+    reader.onload = ev => {
+      previewImg.src = ev.target.result;
+      previewImg.style.display = "block";
+    };
+    reader.readAsDataURL(file);
+    predictBtn.disabled = false;
+    resultCard.style.display = "none";
+    errorBox.style.display   = "none";
+  }
+
+  predictBtn.addEventListener("click", async () => {
+    if (!selectedFile) return;
+
+    predictBtn.disabled = true;
+    spinner.style.display = "block";
+    resultCard.style.display = "none";
+    errorBox.style.display   = "none";
+
+    const fd = new FormData();
+    fd.append("file", selectedFile);
+
+    try {
+      const res  = await fetch("/predict", { method: "POST", body: fd });
+      const data = await res.json();
+
+      if (!res.ok) throw new Error(data.error || "Prediction failed");
+
+      renderResult(data);
+    } catch (err) {
+      errorBox.textContent   = "Error: " + err.message;
+      errorBox.style.display = "block";
+    } finally {
+      spinner.style.display   = "none";
+      predictBtn.disabled     = false;
+    }
+  });
+
+  function renderResult(d) {
+    document.getElementById("result-thumb").src = d.thumbnail;
+    document.getElementById("disease-name").textContent = d.disease;
+    document.getElementById("crop-name").textContent    = "Crop: " + d.crop;
+
+    const confPct = d.confidence;
+    document.getElementById("conf-bar").style.width   = confPct + "%";
+    document.getElementById("conf-label").textContent = `Confidence: ${confPct.toFixed(1)}%`;
+    document.getElementById("infer-time").textContent = `Inference: ${d.inference_ms} ms`;
+
+    const sev   = d.recommendation.severity || "unknown";
+    const badge = document.getElementById("sev-badge");
+    badge.textContent  = d.is_healthy ? "HEALTHY" : ("Severity: " + sev.toUpperCase());
+    badge.className    = "severity-badge sev-" + sev;
+
+    // Top-5
+    const list = document.getElementById("top5-list");
+    list.innerHTML = "";
+    d.top5.forEach(item => {
+      list.innerHTML += `
+        <div class="top5-item">
+          <span class="top5-label" title="${item.label}">${item.label}</span>
+          <div class="top5-bar"><div class="top5-fill" style="width:${item.prob}%"></div></div>
+          <span class="top5-pct">${item.prob.toFixed(1)}%</span>
+        </div>`;
+    });
+
+    const rec = d.recommendation;
+    set("rec-desc", "Description", rec.description, "p");
+
+    if (!d.is_healthy && rec.organic && rec.organic.length)
+      setList("rec-organic", "Organic / Low-Impact Treatments", rec.organic);
+    else document.getElementById("rec-organic").innerHTML = "";
+
+    if (!d.is_healthy && rec.chemical && rec.chemical.length)
+      setList("rec-chemical", "Chemical Treatments", rec.chemical);
+    else document.getElementById("rec-chemical").innerHTML = "";
+
+    if (rec.prevention && rec.prevention.length)
+      setList("rec-prevention", "Prevention", rec.prevention);
+    else document.getElementById("rec-prevention").innerHTML = "";
+
+    document.getElementById("urgency-box").textContent = "Urgency: " + rec.urgency;
+
+    resultCard.style.display = "block";
+    resultCard.scrollIntoView({ behavior: "smooth" });
+  }
+
+  function set(id, title, content, tag) {
+    document.getElementById(id).innerHTML =
+      `<h4>${title}</h4><${tag}>${content}</${tag}>`;
+  }
+  function setList(id, title, items) {
+    const lis = items.map(i => `<li>${i}</li>`).join("");
+    document.getElementById(id).innerHTML = `<h4>${title}</h4><ul>${lis}</ul>`;
+  }
+</script>
+</body>
+</html>
